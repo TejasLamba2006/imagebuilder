@@ -377,6 +377,54 @@ func TestMultiStageParse(t *testing.T) {
 	t.Logf("stages: %#v", stages)
 }
 
+func TestArgDeclaredBetweenStagesResolvesLaterFrom(t *testing.T) {
+	n, err := ParseDockerfile(strings.NewReader(`FROM scratch AS config
+COPY somefile /build/
+ARG UPSTREAM_IMAGE
+FROM ${UPSTREAM_IMAGE} AS base
+RUN echo "base stage ran"`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stages, err := NewStages(n, NewBuilder(map[string]string{"UPSTREAM_IMAGE": "busybox"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stages) != 2 {
+		t.Fatalf("expected 2 stages, got %d", len(stages))
+	}
+	from, err := stages[1].Builder.From(stages[1].Node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if from != "busybox" {
+		t.Fatalf("expected busybox, got %s", from)
+	}
+}
+
+func TestStageArgDoesNotResolveLaterFrom(t *testing.T) {
+	n, err := ParseDockerfile(strings.NewReader(`FROM scratch AS config
+ARG UPSTREAM_IMAGE=busybox
+RUN echo "$UPSTREAM_IMAGE"
+FROM ${UPSTREAM_IMAGE} AS base`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stages, err := NewStages(n, NewBuilder(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, err := stages[1].Builder.From(stages[1].Node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if from != "" {
+		t.Fatalf("expected an empty unresolved FROM, got %s", from)
+	}
+}
+
 func TestMultiStageParseHeadingArg(t *testing.T) {
 	n, err := ParseFile("dockerclient/testdata/multistage/Dockerfile.heading-arg")
 	if err != nil {

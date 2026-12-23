@@ -411,15 +411,31 @@ func NewStages(node *parser.Node, b *Builder) (Stages, error) {
 func (b *Builder) extractHeadingArgsFromNode(node *parser.Node) error {
 	var args []*parser.Node
 	var children []*parser.Node
-	extract := true
-	for _, child := range node.Children {
-		if extract && child.Value == command.Arg {
-			args = append(args, child)
-		} else {
-			if child.Value == command.From {
-				extract = false
+	seenFrom := false
+	stageHasInstruction := false
+	for i, child := range node.Children {
+		if child.Value == command.From {
+			seenFrom = true
+			stageHasInstruction = false
+		}
+		isHeadingArg := !seenFrom
+		if seenFrom && stageHasInstruction && child.Value == command.Arg {
+			next := i + 1
+			for next < len(node.Children) && node.Children[next].Value == command.Arg {
+				next++
 			}
+			isHeadingArg = next < len(node.Children) && node.Children[next].Value == command.From
+		}
+		if child.Value == command.Arg && isHeadingArg {
+			args = append(args, child)
+			if seenFrom {
+				children = append(children, child)
+			}
+		} else {
 			children = append(children, child)
+			if seenFrom && child.Value != command.Arg {
+				stageHasInstruction = true
+			}
 		}
 	}
 
